@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 import unittest
@@ -100,3 +101,13 @@ class Tests(unittest.TestCase):
             with self.assertRaises(deploy.HTTPError):
                 deploy.update(self.cfg, True)
         self.assertEqual(self.report.call_count, 2)
+
+    @patch.dict("os.environ", {"DEPLOY_GITHUB_TOKEN": "private"})
+    def test_github_diagnostic(self):
+        error = deploy.HTTPError("url", 403, "", {"X-RateLimit-Remaining": "0"}, io.BytesIO(b"private"))
+        reason = deploy.github_reason(error)
+        self.assertIn("limite", reason)
+        self.assertIn("com token", reason)
+        self.assertNotIn("private", reason)
+        error = deploy.HTTPError("url", 403, "", {}, io.BytesIO(b"Resource not accessible by personal access token"))
+        self.assertIn("insuficiente", deploy.github_reason(error))

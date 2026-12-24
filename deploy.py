@@ -51,6 +51,28 @@ def report(message):
         print("Falha ao notificar pelo Telegram", flush=True)
 
 
+def github_reason(error):
+    if error.code != 403:
+        return f"HTTP {error.code}"
+    headers = error.headers or {}
+    try:
+        body = error.read(4096).lower()
+    except OSError:
+        body = b""
+    if headers.get("X-RateLimit-Remaining") == "0":
+        cause = "limite da API esgotado"
+    elif b"secondary rate limit" in body or headers.get("Retry-After"):
+        cause = "limite secundário da API"
+    elif b"rate limit" in body:
+        cause = "limite da API"
+    elif b"resource not accessible" in body or b"insufficient" in body:
+        cause = "permissão insuficiente"
+    else:
+        cause = "acesso negado, motivo não identificado"
+    auth = "com token" if os.getenv("DEPLOY_GITHUB_TOKEN") else "sem token"
+    return f"HTTP 403, {cause}, {auth}"
+
+
 def check_release(cfg, root, apply):
     repo, service = cfg["repo"], cfg["service"]
     if not apply:
@@ -60,10 +82,12 @@ def check_release(cfg, root, apply):
     try:
         tag = latest(repo)
     except HTTPError as error:
-        message = f"Falha ao consultar releases de {service} no GitHub (HTTP {error.code})"
+        message = f"Falha ao consultar releases de {service} no GitHub ({github_reason(error)})"
         try:
             previous = marker.read_text() if marker.exists() else ""
-            if previous == message:
+            if previous in (message, f"Falha ao consultar releases de {service} no GitHub (HTTP {error.code})"):
+                if previous != message:
+                    marker.write_text(message)
                 print(message, flush=True)
             elif report(message):
                 marker.write_text(message)
@@ -189,7 +213,7 @@ def main():
                     status = 1
             except HTTPError as error:
                 if not args.apply:
-                    print(f"Falha em {cfg.get('service', '?')} (HTTP {error.code})")
+                    print(f"Falha em {cfg.get('service', '?')} ({github_reason(error)})")
                 status = 1
             except Exception as error:  # noqa: BLE001 - isolar falhas por projeto
                 reason = type(error).__name__
