@@ -1,6 +1,6 @@
 [[projects]]
 repo = "douglasdalves/homelab-telegram-bot"
-directory = "~/homelab-telegram-bot"
-compose = "infra/compose.ghcr.yaml"
+directory = "~/homelab-deploy/services/telegram-bot"
+compose = "compose.yaml"
 service = "telegram-bot"
 variable = "BOT_IMAGE_TAG"

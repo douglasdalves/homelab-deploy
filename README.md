@@ -5,6 +5,12 @@ Consulta a última release estável do GitHub e aceita apenas versões vMAJOR.MI
 maiores que a versão configurada. Cada serviço usa a imagem ghcr.io/dono/repositório
 e uma variável exclusiva em uma linha simples do .env, como BOT_IMAGE_TAG=v1.0.1.
 
+## Telegram Bot
+
+O [guia de instala??o e migra??o](services/telegram-bot/README.md) descreve como
+usar a imagem do GHCR sem manter o clone do bot no servidor. Para migrar uma
+instala??o existente, preserve deploy.toml e use migrate_telegram.py.
+
 ## Consultar sem alterar o servidor
 
 No servidor, como o usuário que opera o Docker, use ~/homelab-deploy.

@@ -1,0 +1,14 @@
+name: homelab-telegram-bot
+
+services:
+  telegram-bot:
+    container_name: dc-app-telegram-bot
+    image: "ghcr.io/douglasdalves/homelab-telegram-bot:${BOT_IMAGE_TAG:?Defina BOT_IMAGE_TAG com uma tag publicada}"
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - ./.env
+      - ./.env.token
+    environment:
+      TZ: America/Sao_Paulo
+    stop_grace_period: 30s

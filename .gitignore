@@ -5,3 +5,5 @@ deploy.toml
 .venv/
 
 .deploy-alert-*
+
+.deploy-failed-*
