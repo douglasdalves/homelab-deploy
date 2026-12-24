@@ -1,0 +1,8 @@
+[Unit]
+Description=Atualizar serviços do homelab por release
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/homelab-deploy
+EnvironmentFile=-%h/.config/homelab-deploy.env
+ExecStart=/usr/bin/python3 deploy.py --apply

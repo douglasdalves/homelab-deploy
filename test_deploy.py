@@ -1,0 +1,75 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import deploy
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.cfg = {"directory": folder.name, "service": "bot", "repo": "user/bot",
+                    "compose": "compose.yaml", "variable": "BOT_IMAGE_TAG"}
+        self.path = self.root / ".env"
+        self.original = b"OTHER=keep\r\nBOT_IMAGE_TAG=v1.0.1\r\n"
+        self.path.write_bytes(self.original)
+        for name in ("latest", "docker", "report"):
+            p = patch.object(deploy, name)
+            setattr(self, name, p.start())
+            self.addCleanup(p.stop)
+        self.latest.return_value = "v1.0.2"
+
+    def test_preview_and_downgrade(self):
+        deploy.update(self.cfg, False)
+        self.latest.return_value = "v1.0.0"
+        deploy.update(self.cfg, True)
+        self.docker.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_version(self):
+        self.assertGreater(deploy.version("v1.10.0"), deploy.version("v1.9.9"))
+        for value in ("latest", "v1.0.2-rc", "v1.0.02"):
+            with self.assertRaises(ValueError):
+                deploy.version(value)
+
+    def simulate(self, root, *args):
+        if "--images" in args:
+            return "ghcr.io/user/bot:" + self.path.read_text().splitlines()[1].split("=")[1]
+        return "id"
+
+    @patch("deploy.verify")
+    def test_upgrade(self, verify):
+        self.docker.side_effect = self.simulate
+        self.assertTrue(deploy.update(self.cfg, True))
+        self.assertEqual(self.path.read_bytes(), self.original.replace(b"1.0.1", b"1.0.2"))
+        verify.assert_called_once()
+
+    @patch("deploy.verify", side_effect=[RuntimeError(), None])
+    def test_rollback(self, verify):
+        self.docker.side_effect = self.simulate
+        self.assertFalse(deploy.update(self.cfg, True))
+        self.assertEqual(self.path.read_bytes(), self.original)
+        self.assertEqual(verify.call_count, 2)
+        self.docker.reset_mock()
+        deploy.update(self.cfg, True)
+        self.docker.assert_not_called()
+
+    def test_pull_failure(self):
+        self.docker.side_effect = ["ghcr.io/user/bot:v1.0.1", "id", "id", "id", RuntimeError()]
+        with self.assertRaises(RuntimeError):
+            deploy.update(self.cfg, True)
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    @patch("deploy.time.sleep")
+    def test_health(self, sleep):
+        obj = {"Image": "id", "RestartCount": 0, "State": {"Running": True}}
+        self.docker.side_effect = ["id", "cid"] + [json.dumps([obj])] * 7
+        deploy.verify(self.root, ["compose"], "bot", "image")
+        obj["RestartCount"] = 1
+        self.docker.side_effect = ["id", "cid", json.dumps([obj])]
+        with self.assertRaises(RuntimeError):
+            deploy.verify(self.root, ["compose"], "bot", "image")
