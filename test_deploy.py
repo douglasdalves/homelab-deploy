@@ -73,3 +73,30 @@ class Tests(unittest.TestCase):
         self.docker.side_effect = ["id", "cid", json.dumps([obj])]
         with self.assertRaises(RuntimeError):
             deploy.verify(self.root, ["compose"], "bot", "image")
+
+    def test_http_alerts(self):
+        error = deploy.HTTPError("url", 403, "Forbidden", {}, None)
+        self.latest.side_effect = [error, error, error, "v1.0.1", "v1.0.1", "v1.0.1", error]
+        for apply in (False, True, True):
+            with self.assertRaises(deploy.HTTPError):
+                deploy.update(self.cfg, apply)
+        self.report.assert_called_once()
+        self.assertIn("403", self.report.call_args.args[0])
+        deploy.update(self.cfg, False)
+        self.report.assert_called_once()
+        deploy.update(self.cfg, True)
+        deploy.update(self.cfg, True)
+        self.assertEqual(self.report.call_count, 2)
+        self.assertIn("normalizada", self.report.call_args.args[0])
+        with self.assertRaises(deploy.HTTPError):
+            deploy.update(self.cfg, True)
+        self.assertEqual(self.report.call_count, 3)
+        self.docker.assert_not_called()
+
+    def test_failed_notification_retries(self):
+        self.latest.side_effect = deploy.HTTPError("url", 403, "Forbidden", {}, None)
+        self.report.side_effect = [None, True]
+        for _ in range(3):
+            with self.assertRaises(deploy.HTTPError):
+                deploy.update(self.cfg, True)
+        self.assertEqual(self.report.call_count, 2)

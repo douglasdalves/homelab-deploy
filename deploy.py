@@ -1,6 +1,7 @@
 """Atualiza serviços Compose a partir de releases estáveis do GitHub."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -45,8 +46,36 @@ def report(message):
                      data=body, timeout=15) as response:
             if not json.load(response)["ok"]:
                 raise ValueError
+            return True
     except (OSError, ValueError, TypeError, AttributeError):
         print("Falha ao notificar pelo Telegram", flush=True)
+
+
+def check_release(cfg, root, apply):
+    repo, service = cfg["repo"], cfg["service"]
+    if not apply:
+        return latest(repo)
+    key = hashlib.sha256(f"{repo}/{service}".encode()).hexdigest()
+    marker = root / f".deploy-alert-{key}"
+    try:
+        tag = latest(repo)
+    except HTTPError as error:
+        message = f"Falha ao consultar releases de {service} no GitHub (HTTP {error.code})"
+        try:
+            previous = marker.read_text() if marker.exists() else ""
+            if previous == message:
+                print(message, flush=True)
+            elif report(message):
+                marker.write_text(message)
+        except OSError:
+            print(f"Falha ao acessar estado de alerta de {service}", flush=True)
+        raise
+    try:
+        if marker.exists() and report(f"Consulta de releases de {service} normalizada no GitHub."):
+            marker.unlink()
+    except OSError:
+        print(f"Falha ao limpar alerta de {service}", flush=True)
+    return tag
 
 
 def docker(root, *args):
@@ -99,7 +128,7 @@ def update(cfg, apply):
     pattern = rb"(?m)^" + key.encode() + rb"=([^\r\n]+)"
     match, = re.finditer(pattern, original)
     old = match[1].decode()
-    new = latest(cfg["repo"])
+    new = check_release(cfg, root, apply)
     if version(new) <= version(old):
         print(f"{service} mantido em {old}", flush=True)
         return
@@ -158,8 +187,12 @@ def main():
             try:
                 if update(cfg, args.apply) is False:
                     status = 1
+            except HTTPError as error:
+                if not args.apply:
+                    print(f"Falha em {cfg.get('service', '?')} (HTTP {error.code})")
+                status = 1
             except Exception as error:  # noqa: BLE001 - isolar falhas por projeto
-                reason = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
+                reason = type(error).__name__
                 message = f"Falha em {cfg.get('service', '?')} ({reason})"
                 if args.apply:
                     report(message)

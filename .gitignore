@@ -3,3 +3,5 @@ __pycache__/
 deploy.toml
 .ruff_cache/
 .venv/
+
+.deploy-alert-*

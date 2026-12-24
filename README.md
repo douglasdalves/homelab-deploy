@@ -60,3 +60,11 @@ use systemctl --user disable --now homelab-deploy.timer.
 ## Testes locais
 
 Execute python3 -m unittest -v. Os testes simulam Docker e GitHub.
+
+## Alertas da API do GitHub
+
+Com --apply, o agente envia uma mensagem por erro HTTP consecutivo de mesmo
+status para cada par de repositório e serviço. As tentativas continuam no log.
+O arquivo .deploy-alert-* na pasta do projeto guarda o alerta entre execuções.
+Uma consulta bem-sucedida gera um aviso de recuperação, mesmo sem nova versão.
+A consulta manual sem --apply não altera os alertas.
